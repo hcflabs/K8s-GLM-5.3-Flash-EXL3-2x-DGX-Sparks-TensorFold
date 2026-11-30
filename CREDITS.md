@@ -11,7 +11,19 @@ Upstream credits (see its `CREDITS.md`):
 - **Mia's AI Lab** — the TensorFold recipe and EXL3 quantization.
 - **incoai** — DFlash2 speculative decoder (`incoai/GLM-5.3-Flash-DFlash2`).
 - **ashhart** — TensorFold v0.6.0.
-- **BadAd84** — most of the post-v1.10 kernel patches (0098-0108) and `FILL_ROWS`.
+- **BadAd84** — most of the post-v1.10 kernel patches (0098-0108), the spill tier's block layout (0128), and `FILL_ROWS`.
+- **Robert Wojciechowski** ([wojo](https://github.com/wojo)) — the spill tier (0088, 0128), conversation continuity
+  (0119) and KV sharding (0129).
+- **kky42** — the Anthropic stream head's usage (0112) and the unoffered-tool-call report (0115).
+- **ahinore** — literal added tokens and the reply's marker tokens (0116, 0117).
+- **StrayDragon** — image parts in a Responses `function_call_output` (0109).
+- **stevehansen** — the SSE keep-alive (0111, with BadAd84).
+- **cawilliamson** — GET and DELETE request bodies (0113).
+- **bblicke1** — `/health` and `/metrics` on a broken engine (0118).
+- **nanashi66** — the held request's stored-prompt mark (0088, PR #210).
+- **RyanLeeUPC** — the fork-point diagnosis behind 0120.
+- **robertforbes68**, **abadawe-dev**, **SvangenStudios**, **travellingsoldier85**, **danielbanu**,
+  **xiepengqi**, **troshab**, **gulldan** — the issues, reports and pull requests those patches answer.
 - **Chris Scott** ([chriswritescode-dev](https://github.com/chriswritescode-dev)) — root commit of the upstream vLLM recipe.
 
 ## Dependencies

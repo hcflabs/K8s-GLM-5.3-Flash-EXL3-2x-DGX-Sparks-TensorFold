@@ -85,12 +85,23 @@ both ranks with the recipe's values. To override one, set its key in
 | (fixed) | `TF_GLM_CLEAR_THINKING` | `0` |
 | `EFFORT_TAIL` | `TF_GLM_EFFORT_TAIL` | `0` |
 | `DISPLAY_KV_MIB` / `DISPLAY_KV_BACKEND` | `TF_GLM_DISPLAY_KV_MIB` / `TF_GLM_DISPLAY_KV_BACKEND` | `0` / `drm` |
+| `SSE_KEEPALIVE_S` | `TENSORFOLD_SSE_KEEPALIVE_S` | `15` (patch 0111; `0` off) |
+| `IMAGE_TOKENS` x `MAX_IMAGES` | `TENSORFOLD_GLM_REQUEST_IMAGE_TOKENS` | `102400` (the recipe's derived picture budget; `16384` restores TensorFold's own) |
+| (derived) | `TENSORFOLD_VISION_WORKSPACE_MIB` | `1440` (the rows that budget adds, beside TensorFold's 768 MiB) |
 | `STREAM_SMOOTH` / `_MS` | `TF_GLM_STREAM_SMOOTH` / `TF_GLM_STREAM_SMOOTH_MS` | `1` / `400` |
 | (fixed) | `TENSORFOLD_NO_UPDATE_CHECK` | `1` |
 
-Not carried, because the recipe leaves them unset: `MAX_QUEUED`
-(`TF_GLM_MAX_QUEUED`, admission at saturation) and the spill tier (`SPILL_GIB`
-and friends; off by default, and it needs a host directory mounted at `/spill`).
+Not carried, because the recipe leaves them unset or off: `MAX_QUEUED`
+(`TF_GLM_MAX_QUEUED`, admission at saturation); the spill tier (`SPILL_GIB`
+and friends, off by default, and it needs a host directory mounted at `/spill`)
+and its newer knobs `TF_GLM_SPILL_QUOTA`, `TF_GLM_SPILL_TURNS` (recipe `4`)
+and `TF_GLM_SPILL_RELEASE_MIB` (patches 0088, 0128); `PREFIX_WAIT`
+(`TF_GLM_PREFIX_WAIT=0`: a request whose prompt starts with what another
+request is still prefilling waits for that state instead, patch 0128 — it changes
+admission, so carry it deliberately); and `TF_GLM_KV_SHARD` (patch 0129, off: one Spark holds a
+conversation's latent cache, 1.87x the pool at two Sparks, `PARALLEL` above 1).
+`TF_GLM_EXIT_ON_BROKEN` (patch 0118, off) is TensorFold's own, not a recipe
+setting; the chart's liveness probe covers a broken engine instead.
 
 The chart derives these from `serving.parallelRequests`, as the recipe does,
 unless `tuning.env` sets them:

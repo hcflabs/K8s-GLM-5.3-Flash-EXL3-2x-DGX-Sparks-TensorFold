@@ -9,8 +9,8 @@ image:
   # Upstream publishes the image at this registry path (its local docker name is
   # `tensorfold-glm53`; the registry repo is the long form below).
   repository: ghcr.io/miaai-lab/glm-5.3-flash-exl3-2x-dgx-sparks-tensorfold
-  # Pinned image (upstream main after v1.10: TensorFold v0.6.0 + 107 patches). See SYNC.md.
-  tag: "v0.6.0-e66c657a433d"
+  # Pinned image (upstream main after v1.10: TensorFold v0.6.0 + 123 patches). See SYNC.md.
+  tag: "v0.6.0-789e8f3bdfa2"
   # Optional immutable pin; wins over tag when set (e.g. "sha256:...").
   digest: ""
   pullPolicy: IfNotPresent
@@ -195,6 +195,24 @@ tuning:
     # Streaming
     TF_GLM_STREAM_SMOOTH: "1"
     TF_GLM_STREAM_SMOOTH_MS: "400"
+    # A streamed reply that has sent nothing for this many seconds writes an SSE comment line
+    # (": keepalive", patch 0111) on the chat, completions, Messages and Responses streams, so a
+    # proxy in front does not cut a request that waits for a lane or fills a long prompt as idle
+    # (Cloudflare: about two minutes, issue #106). SSE clients skip comment lines; the events are
+    # the same bytes. 15 is the recipe's value; "0" turns it off.
+    TENSORFOLD_SSE_KEEPALIVE_S: "15"
+    # Pictures in a chat keep their size past the 8th (the recipe's own config.sh value, not a
+    # patch). TensorFold's own picture budget is 16,384 tokens, so a request's 9th picture
+    # downscales the earlier ones, their rows change, and the conversation's kept prompt state
+    # stops matching at its first picture: every later turn that brings a picture re-reads the
+    # rest (150-167 s at ~420k tokens in an agent session, two Sparks). The recipe sets the
+    # budget to MAX_IMAGES x IMAGE_TOKENS (50 x 2,048 = 102,400; ceiling 262,144), which no
+    # request can exceed, and reserves the feature rows that adds in the vision tower's
+    # workspace beside it (768 + 672 = 1,440 MiB: rank 0's start-up estimate +0.65 GiB, the pool
+    # -1.7% at PARALLEL=4). Only matters with serving.vision=true; "16384" restores the shared
+    # budget. TENSORFOLD_GLM_IMAGE_TOKENS / TENSORFOLD_GLM_MAX_IMAGES are TensorFold's own.
+    TENSORFOLD_GLM_REQUEST_IMAGE_TOKENS: "102400"
+    TENSORFOLD_VISION_WORKSPACE_MIB: "1440"
     TENSORFOLD_NO_UPDATE_CHECK: "1"
 
 # Compiled CUDA kernels (the image's TORCH_EXTENSIONS_DIR / TRITON_CACHE_DIR under

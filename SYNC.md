@@ -3,14 +3,19 @@
 Derived from `MiaAI-Lab/GLM-5.3-Flash-EXL3-2x-DGX-Sparks-TensorFold` (read-only git
 remote `upstream`).
 
-- **Pinned upstream ref:** `main` at `3fd60df` (after v1.10; TensorFold v0.6.0, 107 patches)
-- **Image:** the upstream repo applies 107 build-time patches to TensorFold v0.6.0 and
+- **Pinned upstream ref:** `main` at `3906ac6` (after v1.10; TensorFold v0.6.0, 123 patches)
+- **Image:** the upstream repo applies 123 build-time patches to TensorFold v0.6.0 and
   publishes the result at `ghcr.io/miaai-lab/glm-5.3-flash-exl3-2x-dgx-sparks-tensorfold`
-  (tag `v0.6.0-e66c657a433d`, digest `sha256:14b5072e8e...4399ccf`, arm64). This chart
-  uses that image directly; there are no vendored runtime hotfixes. The image is the one
-  upstream `main`'s `scripts/config.sh` pins (PR #131). Upstream's CHANGELOG still lists
-  these patches as Unreleased: no release branch carries them yet. The last release is
-  `release/v1.10` (`v0.6.0-a1897d591f70`, 96 patches). To go back to it, set `image.tag`.
+  (tag `v0.6.0-789e8f3bdfa2`, digest `sha256:99fe7496d7...f69956`, arm64; the tag and
+  digest are the ones upstream `main`'s `scripts/config.sh` pins). This chart uses that
+  image directly; there are no vendored runtime hotfixes. Upstream's CHANGELOG still
+  lists these patches as Unreleased: no release branch carries them yet. The last release
+  is `release/v1.10` (`v0.6.0-a1897d591f70`, 96 patches). To go back to it, set `image.tag`.
+- **Upstream's own status:** upstream `main`'s README now marks this recipe superseded by
+  [`MiaAI-Lab/GLM-5.3-Flash-DGX-Sparks-1104`](https://github.com/MiaAI-Lab/GLM-5.3-Flash-DGX-Sparks-1104).
+  This port keeps tracking *this* recipe (it is the one whose image the chart serves and
+  whose `scripts/config.sh` the tuning mirrors); moving to the new recipe is a separate
+  change, not part of a sync.
 - **Note:** the upstream *local* docker image is named `tensorfold-glm53`;
   the registry repo is the long form above. The chart `image.repository` uses the
   registry path, not the local name.
@@ -29,8 +34,8 @@ the Ansible layer handles node setup, `prepare-model.sh` downloads weights, and
 
 ## Patch set
 
-The upstream image bakes in 107 patches for the pinned image
-(`v0.6.0-e66c657a433d`). Notable additions since the pin moved from v1.4:
+The upstream image bakes in 123 patches for the pinned image
+(`v0.6.0-789e8f3bdfa2`). Notable additions since the pin moved from v1.4:
 
 - **0078** — `_take_over` memory fix: a fresh conversation after a long one no
   longer runs both ranks out of memory (`NV_ERR_NO_MEMORY`).
@@ -104,10 +109,61 @@ unless noted; most by BadAd84):
 The CUDA kernels of 0105-0108 are built when the engine starts. If the build fails,
 the Triton kernel serves (logged once), so the first start on a new image takes longer.
 
+Added on upstream `main` after the 107-patch image (107 -> 123 patches; the 0123-0127
+numbers are unused, 0128 and 0129 follow the ports of #216 and #218):
+
+- **0109** — image parts inside a Responses `function_call_output` (issue #162).
+- **0110** — an iPhone MPO JPEG is read from its first frame (issue #201); animated WebP
+  and multi-frame PNG are still refused.
+- **0111** — `TENSORFOLD_SSE_KEEPALIVE_S` (15 s, the recipe's value): a stream that has sent
+  nothing writes an SSE `: keepalive` comment on the chat, completions, Messages and
+  Responses streams, so a proxy does not cut a request that waits for a lane or fills a
+  long prompt (issue #106).
+- **0112** — a streamed Anthropic `message_start` carries the prompt's token count.
+- **0113** — GET and DELETE bodies are read before the response.
+- **0114, 0115, 0116, 0117** — reply markup: a tool call after a quoted `<tool_call>` tag
+  is a call again, a call to a tool the request did not offer stays text and is reported,
+  a quoted added token stays text, and the reply's markup is read at its marker tokens.
+- **0118** — `/health` and `/metrics` report a broken engine, with opt-in
+  `TF_GLM_EXIT_ON_BROKEN`.
+- **0119, 0120** — a rewound or resumed conversation keeps its id (so `TF_GLM_KEEP_PER_CHAT`
+  counts one session, not its pieces), and a kept state a second conversation goes on from
+  is treated as a shared prefix.
+- **0121** — kept reasoning restored in one pass over the conversation.
+- **0122** — the start-up budget counts the pages parked on the per-CPU free lists (what a
+  bulk image copy leaves outside `MemAvailable`). Upstream `scripts/nodes.sh` reads them in
+  `_avail_gb`; the chart has no counterpart, because a Kubernetes pod start does not copy
+  an image on the node.
+- **0128** — the spill tier's block store (states written when kept, per-conversation
+  quota, lineage, dedup) and `TF_GLM_PREFIX_WAIT` (off): a request whose prompt starts with
+  what another request is still prefilling waits for that state instead of prefilling it
+  beside it.
+- **0129** — `TF_GLM_KV_SHARD` (off): one Spark holds each conversation's MLA latent cache
+  and computes its rows, 1.87x the pool at two Sparks with byte-equal replies; refused at
+  start with `TF_GLM_MULTI_VERIFY=serial`.
+- **0088 (fix, PR #210)** — a request held for room no longer re-reads its stored prompt in
+  every retry round.
+
+None of 0119-0122, 0128 and 0129 changes a setting the chart already carries; they are on
+by their own defaults, or off (0128's prefix wait, 0129's shard, 0118's exit).
+
+Carried from `config.sh` since the last sync: `TENSORFOLD_SSE_KEEPALIVE_S` (0111) and the
+picture budget the recipe derives (`TENSORFOLD_GLM_REQUEST_IMAGE_TOKENS` = `MAX_IMAGES` x
+`IMAGE_TOKENS` = 102,400, with `TENSORFOLD_VISION_WORKSPACE_MIB` = 1,440 MiB for the rows it
+adds), both in `tuning.env`. Not carried: the spill tier's newer knobs
+(`TF_GLM_SPILL_QUOTA`, `TF_GLM_SPILL_TURNS`, `TF_GLM_SPILL_RELEASE_MIB`), `TF_GLM_PREFIX_WAIT`
+and `TF_GLM_KV_SHARD` — all off or unset in the recipe, and the spill tier needs a host
+directory at `/spill`. See `ENVS.md`.
+
 The v1.10 launcher also probes a second rail from its own port before using it
 (`scripts/nodes.sh` `probe_rails`) and drops a rail that cannot reach the peer.
 That check has no chart counterpart: here the fabric is Ansible's, and
 `playbooks/site.yml` pings each rail (see the top-level repo) instead.
+
+Upstream `prepare.sh` now also warns when `nvidia-ctk cdi list` does not show
+`nvidia.com/gpu=all` (issue #150: without the CDI spec a host `daemon-reload` can lose the
+GPU of a running container). No counterpart here: the chart runs the GPU through the k3s
+containerd runtime and the NVIDIA device plugin, not `docker run`.
 
 See the upstream repo's `patches/` directory and its `CHANGELOG.md`. When the
 image is bumped, update the `image.tag`, `image.digest` (optional pin) and
